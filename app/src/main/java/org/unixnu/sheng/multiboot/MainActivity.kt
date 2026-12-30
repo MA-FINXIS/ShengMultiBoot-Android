@@ -95,7 +95,7 @@ class MainActivity : AppCompatActivity() {
     private fun confirmAndReboot(macOS: Boolean) {
         val title = if (macOS) "Reboot to macOS?" else "Reboot to Fastboot?"
         val msg = if (macOS) {
-            "Sets active slot to b (boot_b) and reboots into macOS. Requires root (Magisk/KernelSU)."
+            "Sets active slot to a (boot_a) and reboots into macOS. Requires root (Magisk/KernelSU)."
         } else {
             "Reboots directly into Fastboot mode. Requires root (Magisk/KernelSU)."
         }
@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage(msg)
             .setPositiveButton("Reboot") { _, _ ->
                 if (macOS) {
-                    runRoot("if command -v bootctl >/dev/null 2>&1; then bootctl set-active-boot-slot 1; fi; setprop persist.sys.boot_slot b; reboot")
+                    runRoot("if command -v bootctl >/dev/null 2>&1; then bootctl set-active-boot-slot 0; fi; setprop persist.sys.boot_slot a; reboot")
                 } else {
                     runRoot("reboot bootloader")
                 }
