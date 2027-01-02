@@ -31,7 +31,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Center: primary macOS button
+        // Slot ownership cannot be inferred from the active Android slot.
         val centerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -40,9 +40,6 @@ class MainActivity : AppCompatActivity() {
                 cornerRadius = dp(22).toFloat()
                 setStroke(dp(1), Color.parseColor("#29FFFFFF"))
             }
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { confirmAndReboot(macOS = true) }
         }
 
         val macIcon = ImageView(this).apply {
@@ -50,9 +47,9 @@ class MainActivity : AppCompatActivity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
         val macLabel = TextView(this).apply {
-            text = "macOS"
+            text = "macOS switching unavailable"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
         }
@@ -65,7 +62,14 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
-        root.addView(centerCard, FrameLayout.LayoutParams(dp(190), dp(156), Gravity.CENTER))
+        centerCard.addView(TextView(this).apply {
+            text = "The macOS slot is unverified. This app won't change the boot slot."
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), 0)
+        })
+        centerCard.setPadding(dp(8), dp(20), dp(8), dp(20))
+        root.addView(centerCard, FrameLayout.LayoutParams(dp(276), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         // Lower-right corner: very small Fastboot icon button
         val fastbootBtn = ImageButton(this).apply {
@@ -76,9 +80,9 @@ class MainActivity : AppCompatActivity() {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor("#14FFFFFF"))
             }
-            contentDescription = "Reboot to Fastboot"
+            contentDescription = "Reboot to Fastboot (requires root)"
             setPadding(dp(7), dp(7), dp(7), dp(7))
-            setOnClickListener { confirmAndReboot(macOS = false) }
+            setOnClickListener { confirmFastboot() }
         }
 
         root.addView(
@@ -92,33 +96,25 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
     }
 
-    private fun confirmAndReboot(macOS: Boolean) {
-        val title = if (macOS) "Reboot to macOS?" else "Reboot to Fastboot?"
-        val msg = if (macOS) {
-            "Sets active slot to a (boot_a) and reboots into macOS. Requires root (Magisk/KernelSU)."
-        } else {
-            "Reboots directly into Fastboot mode. Requires root (Magisk/KernelSU)."
-        }
+    private fun confirmFastboot() {
+        val title = "Reboot to Fastboot?"
+        val msg = "Reboots directly into Fastboot mode. Requires root (Magisk/KernelSU)."
         AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage(msg)
             .setPositiveButton("Reboot") { _, _ ->
-                if (macOS) {
-                    runRoot("if command -v bootctl >/dev/null 2>&1; then bootctl set-active-boot-slot 0; fi; setprop persist.sys.boot_slot a; reboot")
-                } else {
-                    runRoot("reboot bootloader")
-                }
+                requestFastboot()
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun runRoot(cmd: String) {
+    private fun requestFastboot() {
         executor.execute {
             try {
                 val proc = Runtime.getRuntime().exec("su")
                 DataOutputStream(proc.outputStream).use { out ->
-                    out.writeBytes("$cmd\n")
+                    out.writeBytes("reboot bootloader\n")
                     out.writeBytes("exit\n")
                     out.flush()
                 }

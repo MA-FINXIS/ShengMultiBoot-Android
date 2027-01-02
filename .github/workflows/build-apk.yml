@@ -3,7 +3,10 @@ name: Build Sheng Multi Boot APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ 'qa/safe-switch' ]
+
+permissions:
+  contents: read
 
 jobs:
   build-apk:
@@ -11,15 +14,29 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check switching safeguards
+        shell: bash
+        run: |
+          set -euo pipefail
+          src='app/src/main/java/org/unixnu/sheng/multiboot/MainActivity.kt'
+          grep -Fq 'switching unavailable' "$src"
+          if grep -Ein 'bootctl|set-active-boot-slot|persist\.sys\.boot_slot|boot_[ab]\b|reboot_target=1|target\.rawValue' "$src"; then
+            echo 'Unexpected slot selection command' >&2
+            exit 1
+          fi
+          grep -Fq 'setNegativeButton("Cancel", null)' "$src"
+          grep -Fq 'setPositiveButton("Reboot")' "$src"
+          test "$(grep -c 'setOnClickListener' "$src")" -eq 1
+          grep -Fq 'setOnClickListener { confirmFastboot() }' "$src"
+
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Accept Android SDK licenses
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -29,8 +46,19 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 
+      - name: Verify debug APK
+        run: |
+          set -eu
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          unzip -tq "$apk"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --verbose "$apk"
+          sha256sum "$apk"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ShengMultiBoot-APK
+          retention-days: 7
+          if-no-files-found: error
+          name: QA-ShengMultiBoot-APK
           path: app/build/outputs/apk/debug/app-debug.apk
